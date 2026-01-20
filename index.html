@@ -244,24 +244,44 @@ clockToggle.onclick=()=>{
 clockMinus.onclick=()=>{state.clock.seconds=Math.max(0,state.clock.seconds-60);renderClock();};
 
 /* Period Logic */
-advancePeriod.onclick=()=>{
-  if(state.game.period===3){
-    if(state.game.score.home!==state.game.score.away){
+
+advancePeriod.onclick = () => {
+  // Period 1 → 2
+  if (state.game.period === 1) {
+    state.game.period = 2;
+    gameStatus.textContent = `Period 2 — ${state.game.away} @ ${state.game.home}`;
+    resetClock(1200);
+    return;
+  }
+
+  // Period 2 → 3
+  if (state.game.period === 2) {
+    state.game.period = 3;
+    gameStatus.textContent = `Period 3 — ${state.game.away} @ ${state.game.home}`;
+    resetClock(1200);
+    return;
+  }
+
+  // Period 3 logic
+  if (state.game.period === 3) {
+    if (state.game.score.home !== state.game.score.away) {
       endGame();
       return;
     }
-    state.game.period=4;
-    gameStatus.textContent="Overtime";
-    resetClock(300);
+    state.game.period = 4;
+    gameStatus.textContent = "Overtime";
+    resetClock(300); // 5:00 OT
     return;
   }
-  if(state.game.period===4){
-    if(state.game.playoff){
-      resetClock(300);
+
+  // Overtime logic
+  if (state.game.period === 4) {
+    if (state.game.playoff) {
+      resetClock(300); // new OT period
       return;
     }
-    gameStatus.textContent="Shootout";
-    shootoutPanel.style.display='block';
+    gameStatus.textContent = "Shootout";
+    shootoutPanel.style.display = "block";
     return;
   }
 };
