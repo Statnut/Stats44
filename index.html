@@ -15,7 +15,7 @@ section.active { display: block; }
 input, select, button { margin: 4px 0; padding: 6px; }
 .log { border-top: 1px solid #ccc; margin-top: 10px; padding-top: 10px; }
 .scoreline { font-size: 18px; margin: 8px 0; }
-#shootoutPanel { border-top: 1px solid #ccc; margin-top: 12px; padding-top: 12px; }
+.toggle { margin: 6px 0; }
 </style>
 </head>
 
@@ -26,7 +26,6 @@ input, select, button { margin: 4px 0; padding: 6px; }
   <button data-tab="teams">Teams</button>
   <button data-tab="newgame">New Game</button>
   <button data-tab="game">Game</button>
-  <button data-tab="boxscore">Box Score</button>
 </nav>
 
 <section id="seasons" class="active">
@@ -76,6 +75,11 @@ input, select, button { margin: 4px 0; padding: 6px; }
     Shots: <span id="shotsAway">0</span> – <span id="shotsHome">0</span>
   </div>
 
+  <div class="toggle">
+    <label><input type="checkbox" id="pullHome"> Pull Home Goalie</label><br>
+    <label><input type="checkbox" id="pullAway"> Pull Away Goalie</label>
+  </div>
+
   <h2 id="clock">20:00</h2>
   <button id="clockToggle">Start / Stop</button>
   <button id="clockMinus">-1 min</button>
@@ -90,7 +94,6 @@ input, select, button { margin: 4px 0; padding: 6px; }
     <option>EV</option>
     <option>PP</option>
     <option>SH</option>
-    <option>EN</option>
     <option>PS</option>
   </select><br>
   <button id="recordGoal">Record Goal</button>
@@ -103,7 +106,7 @@ input, select, button { margin: 4px 0; padding: 6px; }
   <h3>Add Penalty</h3>
   <select id="penTeam"></select><br>
   <select id="penPlayer"></select><br>
-  <input id="penMinutes" type="number" value="2" style="width:80px"> minutes<br>
+  <input id="penMinutes" type="number" value="2"> minutes<br>
   <button id="recordPenalty">Record Penalty</button>
 
   <h3>Add Faceoff</h3>
@@ -115,36 +118,17 @@ input, select, button { margin: 4px 0; padding: 6px; }
   </select><br>
   <button id="recordFO">Record Faceoff</button>
 
-  <div id="shootoutPanel" style="display:none">
-    <h3>Shootout</h3>
-    <select id="soTeam"></select>
-    <select id="soShooter"></select>
-    <select id="soResult">
-      <option value="goal">Goal</option>
-      <option value="miss">Miss</option>
-    </select>
-    <button id="recordSO">Record Attempt</button>
-    <button id="endSO">End Shootout</button>
-  </div>
-
   <div class="log" id="eventLog"></div>
-</section>
-
-<section id="boxscore">
-  <h3>Box Score</h3>
-  <div id="boxScoreScore"></div>
-  <div id="boxScoreTeams"></div>
-  <div id="boxScoreGoals"></div>
 </section>
 
 <script>
 const $ = id => document.getElementById(id);
-
 const state = {
   seasons: [],
   teams: {},
   rosters: {},
   game: null,
+  pulled: { home:false, away:false },
   clock: { seconds:1200, running:false, timer:null }
 };
 
@@ -191,11 +175,8 @@ function renderTeams(){
 /* Roster */
 addPlayer.onclick=()=>{
   const t=rosterTeam.value;
-  state.rosters[t].push({
-    name:playerName.value,
-    position:playerPos.value
-  });
-  rosterList.innerHTML=state.rosters[t].map(p=>`${p.name} (${p.position})`).join('<br>');
+  state.rosters[t].push({name:playerName.value,position:playerPos.value});
+  rosterList.innerHTML=state.rosters[t].map(p=>p.name).join('<br>');
   playerName.value='';
 };
 
@@ -208,120 +189,60 @@ function populateGoalies(team,sel){
 ngHome.onchange=()=>populateGoalies(ngHome.value,ngHomeG);
 ngAway.onchange=()=>populateGoalies(ngAway.value,ngAwayG);
 
-/* Game */
+/* Start Game */
 startGame.onclick=()=>{
-  state.game={
-    home:ngHome.value,
-    away:ngAway.value,
-    homeGoalie:ngHomeG.value,
-    awayGoalie:ngAwayG.value,
-    score:{home:0,away:0},
-    shots:{home:0,away:0},
-    period:1,
-    playoff:isPlayoff.checked
-  };
-  resetClock(1200);
+  state.game={home:ngHome.value,away:ngAway.value,score:{home:0,away:0},shots:{home:0,away:0}};
+  state.pulled={home:false,away:false};
+  pullHome.checked=pullAway.checked=false;
+  resetClock();
   updateScore();
-  gameStatus.textContent=`Period 1 — ${state.game.away} @ ${state.game.home}`;
-  shootoutPanel.style.display='none';
+  gameStatus.textContent=`${state.game.away} @ ${state.game.home}`;
   document.querySelector('[data-tab="game"]').click();
   setupSelectors();
 };
 
 /* Clock */
-function resetClock(sec){state.clock.seconds=sec;renderClock();}
+function resetClock(){state.clock.seconds=1200;renderClock();}
 function renderClock(){
-  clock.textContent=`${String(Math.floor(state.clock.seconds/60)).padStart(2,'0')}:${String(state.clock.seconds%60).padStart(2,'0')}`;
+  clock.textContent=`${Math.floor(state.clock.seconds/60).toString().padStart(2,'0')}:${(state.clock.seconds%60).toString().padStart(2,'0')}`;
 }
 clockToggle.onclick=()=>{
   state.clock.running=!state.clock.running;
   if(state.clock.running){
-    state.clock.timer=setInterval(()=>{
-      if(state.clock.seconds>0){state.clock.seconds--;renderClock();}
-    },1000);
+    state.clock.timer=setInterval(()=>{if(state.clock.seconds>0){state.clock.seconds--;renderClock();}},1000);
   } else clearInterval(state.clock.timer);
 };
 clockMinus.onclick=()=>{state.clock.seconds=Math.max(0,state.clock.seconds-60);renderClock();};
 
-/* Period Logic */
-
-advancePeriod.onclick = () => {
-  // Period 1 → 2
-  if (state.game.period === 1) {
-    state.game.period = 2;
-    gameStatus.textContent = `Period 2 — ${state.game.away} @ ${state.game.home}`;
-    resetClock(1200);
-    return;
-  }
-
-  // Period 2 → 3
-  if (state.game.period === 2) {
-    state.game.period = 3;
-    gameStatus.textContent = `Period 3 — ${state.game.away} @ ${state.game.home}`;
-    resetClock(1200);
-    return;
-  }
-
-  // Period 3 logic
-  if (state.game.period === 3) {
-    if (state.game.score.home !== state.game.score.away) {
-      endGame();
-      return;
-    }
-    state.game.period = 4;
-    gameStatus.textContent = "Overtime";
-    resetClock(300); // 5:00 OT
-    return;
-  }
-
-  // Overtime logic
-  if (state.game.period === 4) {
-    if (state.game.playoff) {
-      resetClock(300); // new OT period
-      return;
-    }
-    gameStatus.textContent = "Shootout";
-    shootoutPanel.style.display = "block";
-    return;
-  }
-};
-
-function endGame(){
-  renderBoxScore();
-  document.querySelector('[data-tab="boxscore"]').click();
-}
+/* Pull Goalie */
+pullHome.onchange=()=>state.pulled.home=pullHome.checked;
+pullAway.onchange=()=>state.pulled.away=pullAway.checked;
 
 /* Selectors */
 function setupSelectors(){
-  [goalTeam,shotTeam,penTeam,foTeam,soTeam].forEach(sel=>{
-    sel.innerHTML='<option>Home</option><option>Away</option>';
-  });
-  fillPlayersForSide('Home');
+  [goalTeam,shotTeam,penTeam,foTeam].forEach(sel=>sel.innerHTML='<option>Home</option><option>Away</option>');
+  goalTeam.onchange=()=>populatePlayers(goalScorer,goalA1,goalA2,goalTeam.value);
+  shotTeam.onchange=()=>populatePlayers(shotPlayer,null,null,shotTeam.value);
+  penTeam.onchange=()=>populatePlayers(penPlayer,null,null,penTeam.value);
+  foTeam.onchange=()=>populatePlayers(foPlayer,null,null,foTeam.value);
+  goalTeam.onchange();
 }
-
-function fillPlayersForSide(side){
+function populatePlayers(main,a1,a2,side){
   const team=side==='Home'?state.game.home:state.game.away;
-  const list=(state.rosters[team]||[]).map(p=>`<option>${p.name}</option>`).join('');
-  [goalScorer,goalA1,goalA2,shotPlayer,penPlayer,foPlayer,soShooter]
-    .forEach(sel=>sel.innerHTML='<option></option>'+list);
+  const opts='<option></option>'+(state.rosters[team]||[]).map(p=>`<option>${p.name}</option>`).join('');
+  main.innerHTML=opts;
+  if(a1)a1.innerHTML=opts;
+  if(a2)a2.innerHTML=opts;
 }
-
-goalTeam.onchange=()=>fillPlayersForSide(goalTeam.value);
-shotTeam.onchange=()=>fillPlayersForSide(shotTeam.value);
-penTeam.onchange=()=>fillPlayersForSide(penTeam.value);
-foTeam.onchange=()=>fillPlayersForSide(foTeam.value);
-soTeam.onchange=()=>fillPlayersForSide(soTeam.value);
 
 /* Events */
 recordGoal.onclick=()=>{
   const k=goalTeam.value==='Home'?'home':'away';
+  const en = state.pulled[k];
   state.game.score[k]++;
-  eventLog.innerHTML+=`${clock.textContent} GOAL ${goalScorer.value}<br>`;
+  const tag = en ? 'EN' : goalType.value;
+  eventLog.innerHTML+=`${clock.textContent} GOAL ${goalScorer.value} ${tag}<br>`;
   updateScore();
-
-  if(state.game.period===4){
-    endGame();
-  }
 };
 
 recordShot.onclick=()=>{
@@ -338,25 +259,11 @@ recordFO.onclick=()=>{
   eventLog.innerHTML+=`${clock.textContent} FO ${foPlayer.value} ${foResult.value}<br>`;
 };
 
-recordSO.onclick=()=>{
-  eventLog.innerHTML+=`SO ${soShooter.value} ${soResult.value}<br>`;
-};
-
-endSO.onclick=()=>{
-  endGame();
-};
-
 function updateScore(){
   scoreHome.textContent=state.game.score.home;
   scoreAway.textContent=state.game.score.away;
   shotsHome.textContent=state.game.shots.home;
   shotsAway.textContent=state.game.shots.away;
-}
-
-function renderBoxScore(){
-  boxScoreScore.innerHTML=`${state.game.away} ${state.game.score.away} – ${state.game.score.home} ${state.game.home}`;
-  boxScoreTeams.innerHTML=`Shots: ${state.game.shots.away} – ${state.game.shots.home}`;
-  boxScoreGoals.innerHTML=eventLog.innerHTML;
 }
 </script>
 </body>
